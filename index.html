@@ -710,6 +710,26 @@
       to { transform: rotate(360deg); }
     }
     #schemaBanner { display: none !important; }
+
+    /* Gestão de usuários */
+    .usr-dlg { width: min(460px, 94vw); border: 1px solid var(--line); border-radius: var(--radius); padding: 0; box-shadow: 0 18px 40px rgba(0,0,0,0.28); }
+    .usr-dlg::backdrop { background: rgba(18, 23, 28, 0.58); }
+    .usr-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; background: linear-gradient(180deg, var(--header-2), var(--header)); border-bottom: 3px solid var(--accent); }
+    .usr-head h2 { margin: 0; font-family: 'Barlow Condensed', sans-serif; font-size: 22px; color: #fff; }
+    .usr-form { display: grid; gap: 10px; padding: 16px 18px; background: var(--surface-soft); border-bottom: 1px solid var(--line); }
+    .usr-form-title { font-size: 11.5px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: var(--mute); }
+    .usr-check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink); }
+    .usr-check input { width: 16px; height: 16px; accent-color: var(--accent-dark); }
+    .usr-actions { display: flex; justify-content: flex-end; gap: 8px; }
+    .usr-msg { margin: 0; padding: 0 18px; font-size: 12.5px; font-weight: 600; color: var(--ok); }
+    .usr-msg:not(:empty) { padding-top: 10px; }
+    .usr-msg.err { color: var(--nc); }
+    .usr-list { padding: 12px 18px 18px; max-height: 45vh; overflow-y: auto; }
+    .usr-item { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; background: #fff; }
+    .usr-item.editing { border-color: var(--accent-dark); box-shadow: 0 0 0 2px var(--accent-soft); }
+    .usr-avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--header); color: #fff; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; text-transform: uppercase; }
+    .usr-name { flex: 1; font-weight: 600; color: var(--ink); word-break: break-word; }
+    .usr-role { font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; margin-left: 6px; background: var(--accent-soft); color: var(--accent-dark); }
   </style>
 </head>
 <body>
@@ -759,7 +779,7 @@
 
         <div class="user-box">
           <span id="who"></span>
-          <button type="button" id="btnUsers" hidden>Usuários</button>
+          <button class="btn sec sm" type="button" id="btnUsers" hidden style="color:#ffffff;background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.28)">Usuários</button>
         <button class="btn sec sm" id="out" type="button" style="color:#ffffff;background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.28)">
             Sair
           </button>
@@ -882,6 +902,7 @@
         </label>
 
         <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;margin-top:16px">
+          <button class="btn sec" type="button" id="btnPdfBlank">Modelo em branco (PDF)</button>
           <button class="btn sec" type="button" id="btnPdfDraft">Gerar PDF</button>
           <button class="btn" type="button" id="btnSaveChecklist">Salvar checklist</button>
         </div>
@@ -958,16 +979,27 @@
     </div>
   </div>
 
-  <dialog id="usrDlg" style="width:min(420px,92vw);border:1px solid #bcc6cf;border-radius:12px">
-    <h2 class="card-title">Usuários <button type="button" id="usrClose">Fechar</button></h2>
-    <form id="usrForm" style="display:grid;gap:8px">
-      <input id="usrName" type="text" placeholder="Usuário" required autocomplete="off" />
-      <input id="usrPass" type="password" placeholder="Senha (mínimo 6)" minlength="6" required autocomplete="new-password" />
-      <label><input id="usrAdm" type="checkbox" /> Administrador</label>
-      <button type="submit">Criar usuário</button>
+  <dialog id="usrDlg" class="usr-dlg">
+    <div class="usr-head">
+      <h2>Usuários</h2>
+      <button class="btn sec sm" type="button" id="usrClose">Fechar</button>
+    </div>
+    <form id="usrForm" class="usr-form">
+      <div class="usr-form-title" id="usrFormTitle">Novo usuário</div>
+      <label class="f">Usuário
+        <input id="usrName" type="text" placeholder="Ex.: joao.silva" required autocomplete="off" />
+      </label>
+      <label class="f">Senha
+        <input id="usrPass" type="password" placeholder="Mínimo 6 caracteres" minlength="6" required autocomplete="new-password" />
+      </label>
+      <label class="usr-check"><input id="usrAdm" type="checkbox" /> Administrador</label>
+      <div class="usr-actions">
+        <button class="btn sec sm" type="button" id="usrCancel" hidden>Cancelar edição</button>
+        <button class="btn sm" type="submit" id="usrSubmit">Criar usuário</button>
+      </div>
     </form>
-    <p id="usrMsg" role="status"></p>
-    <ul id="usrList"></ul>
+    <p id="usrMsg" class="usr-msg" role="status"></p>
+    <div id="usrList" class="usr-list"></div>
   </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -1556,7 +1588,8 @@
       });
     }
 
-    async function generatePdfFromRecord(rec) {
+    async function generatePdfFromRecord(rec, opts = {}) {
+      const blank = !!opts.blank;
       try {
         if (!window.jspdf || !window.jspdf.jsPDF) {
           showToast("Biblioteca de PDF não carregada.", true);
@@ -1565,229 +1598,204 @@
         const logoImg = await loadLogoImageElement(LOGO_LCM);
         const { jsPDF } = window.jspdf;
         const doc = new jsPDF({ unit: "mm", format: "a4" });
-        const pageW = 210;
-        const pageH = 297;
-        const margin = 12;
-        const contentW = pageW - margin * 2;
-        let y = 12;
+        const pageW = 210, pageH = 297, margin = 12, contentW = pageW - margin * 2, bottom = pageH - 15;
+        const ACC = [128, 188, 38], DARK = [37, 42, 46], INK = [30, 36, 41], MUTE = [93, 103, 112];
+        const LINE = [214, 221, 227], SOFT = [247, 249, 250], WHITE = [255, 255, 255];
+        const OK = [31, 138, 76], NC = [201, 52, 52], NA = [92, 102, 112], EMPTY = [188, 198, 207];
+        const fill = (c) => doc.setFillColor(...c);
+        const draw = (c) => doc.setDrawColor(...c);
+        const txt = (c) => doc.setTextColor(...c);
+        let y = margin;
 
         const typeObj = EQUIPMENT_TYPES.find((t) => t.id === rec.tipo_id || t.name === rec.tipo_nome) || state.selectedType;
         const sections = getSectionsForType(typeObj);
-        const answers = rec.respostas || {};
-        const equipCode = rec.equipamento_codigo || "";
-        const equipTitle = equipCode ? `${rec.tipo_nome || "EQUIPAMENTO"} (${equipCode})` : (rec.tipo_nome || "EQUIPAMENTO");
-        const executor = rec.inspetor || rec.usuario || "";
-        const formattedDate = rec.data_inspecao
+        const answers = blank ? {} : (rec.respostas || {});
+        const tipoNome = rec.tipo_nome || typeObj.name || "EQUIPAMENTO";
+        const rawCode = blank ? "" : (rec.equipamento_codigo || "");
+        const equipCode = rawCode === tipoNome ? "" : rawCode;
+        const executor = blank ? "" : (rec.inspetor || rec.usuario || "");
+        const val = (v) => (blank ? "" : String(v || ""));
+        const formattedDate = blank ? "" : (rec.data_inspecao
           ? String(rec.data_inspecao).split("-").reverse().join("/")
-          : new Date().toLocaleDateString("pt-BR");
+          : new Date().toLocaleDateString("pt-BR"));
 
-        const drawHeaderAndMeta = (isFirstPage) => {
-          // Caixa superior da marca LCM CONSTRUÇÃO e título CHECKLIST - <TIPO>
-          doc.setDrawColor(140, 148, 156);
-          doc.setLineWidth(0.35);
-          doc.setFillColor(255, 255, 255);
-          doc.rect(margin, y, contentW, 20, "FD");
-
+        const drawHeader = (full) => {
+          const h = full ? 22 : 15;
+          draw(LINE); doc.setLineWidth(0.3); fill(WHITE);
+          doc.roundedRect(margin, y, contentW, h, 2, 2, "FD");
           if (logoImg) {
-            try {
-              const format = logoImg.src.toLowerCase().includes(".jpg") || logoImg.src.toLowerCase().includes(".jpeg")
-                ? "JPEG"
-                : "PNG";
-              doc.addImage(logoImg, format, margin + 2, y + 2.9, 35, 14.2, undefined, "FAST");
-            } catch (e) {}
+            const lh = full ? 14.2 : 9.6, lw = lh * 35 / 14.2;
+            try { doc.addImage(logoImg, "PNG", margin + 3, y + (h - lh) / 2, lw, lh, undefined, "FAST"); } catch (e) {}
           }
-          doc.setDrawColor(185, 192, 198);
-          doc.line(margin + 39, y + 2, margin + 39, y + 18);
-
-          doc.setFont("helvetica", "bold");
-          doc.setFontSize(13.5);
-          doc.setTextColor(30, 36, 41);
-          doc.text(`CHECKLIST - ${String(rec.tipo_nome || "EQUIPAMENTO").toUpperCase()}`, pageW / 2 + 12, y + 9, { align: "center" });
-
-          doc.setFont("helvetica", "normal");
-          doc.setFontSize(10);
-          doc.setTextColor(55, 62, 68);
-          doc.text(equipTitle, pageW / 2 + 12, y + 15.5, { align: "center" });
-
-          y += 20;
-
-          if (!isFirstPage) {
-            y += 3;
-            return;
+          const cx = pageW / 2 + 14;
+          doc.setFont("helvetica", "bold"); doc.setFontSize(full ? 15 : 11.5); txt(INK);
+          doc.text(`CHECKLIST - ${tipoNome.toUpperCase()}`, cx, y + (full ? 10 : 9.3), { align: "center" });
+          if (full) {
+            doc.setFont("helvetica", "normal"); doc.setFontSize(9); txt(MUTE);
+            doc.text(blank ? "Modelo para preenchimento manual" : (equipCode ? `${tipoNome} · ${equipCode}` : tipoNome), cx, y + 16, { align: "center" });
           }
+          fill(ACC); doc.rect(margin, y + h + 1, contentW, 1.2, "F");
+          y += h + 5;
+        };
 
-          // Grade de campos estilo planilha do modelo
+        const newPage = () => { doc.addPage(); y = margin; drawHeader(false); };
+
+        const drawMeta = () => {
           const fields = [
-            ["Equipamento:", rec.tipo_nome || ""],
-            ["Placa/patrimônio:", equipCode],
-            ["Horímetro/km:", rec.horimetro || ""],
-            ["Ano:", rec.ano || ""],
-            ["Operação:", rec.operacao || "Entrada"],
-            ["Obra:", rec.obra || ""],
-            ["Proprietário:", rec.proprietario || ""],
-            ["Executor:", executor],
-            ["Data de execução:", formattedDate]
+            ["Equipamento", tipoNome],
+            ["Placa/patrimônio", equipCode],
+            ["Horímetro/km", val(rec.horimetro)],
+            ["Ano", val(rec.ano)],
+            ["Operação", blank ? "(   ) Entrada   (   ) Saída   (   ) Rotina" : (rec.operacao || "Entrada")],
+            ["Obra", val(rec.obra)],
+            ["Proprietário", val(rec.proprietario)],
+            ["Executor", executor],
+            ["Data de execução", formattedDate || (blank ? "____/____/______" : "")]
           ];
-
-          const labelW = 42;
-          const rowH = 6.2;
-          doc.setFontSize(8.8);
-
-          fields.forEach(([lbl, val]) => {
-            doc.setDrawColor(165, 172, 178);
-            doc.setLineWidth(0.25);
-            doc.rect(margin, y, labelW, rowH);
-            doc.rect(margin + labelW, y, contentW - labelW, rowH);
-
-            doc.setFont("helvetica", "bold");
-            doc.setTextColor(35, 40, 45);
-            doc.text(lbl, margin + 2, y + 4.2);
-
-            doc.setFont("helvetica", "normal");
-            doc.setTextColor(25, 30, 35);
-            doc.text(String(val || ""), margin + labelW + 2.5, y + 4.2);
-
-            y += rowH;
+          const half = contentW / 2, lw = 31, rh = 7;
+          doc.setLineWidth(0.25);
+          fields.forEach(([l, v], i) => {
+            const col = i % 2, row = Math.floor(i / 2);
+            const w = (i === fields.length - 1 && fields.length % 2) ? contentW : half;
+            const x = margin + col * half, yy = y + row * rh;
+            draw(LINE); fill([241, 244, 246]); doc.rect(x, yy, lw, rh, "FD");
+            fill(WHITE); doc.rect(x + lw, yy, w - lw, rh, "FD");
+            doc.setFont("helvetica", "bold"); doc.setFontSize(7.4); txt(MUTE);
+            doc.text(l.toUpperCase(), x + 2, yy + 4.6);
+            doc.setFont("helvetica", "normal"); doc.setFontSize(9); txt(INK);
+            doc.text(doc.splitTextToSize(String(v || ""), w - lw - 4)[0] || "", x + lw + 2.5, yy + 4.7);
           });
-
-          y += 4;
+          y += Math.ceil(fields.length / 2) * rh + 4;
         };
 
-        const drawMarkSymbol = (cx, cy, markType) => {
-          doc.setDrawColor(35, 40, 45);
-          doc.setLineWidth(0.32);
-          const s = 3.4;
-          const x0 = cx - s / 2;
-          const y0 = cy - s / 2 + 0.4;
-          doc.rect(x0, y0, s, s);
-          if (markType === "C") {
-            doc.setLineWidth(0.45);
-            doc.line(x0 + 0.65, y0 + 1.85, x0 + 1.45, y0 + 2.75);
-            doc.line(x0 + 1.45, y0 + 2.75, x0 + 2.85, y0 + 0.75);
-          } else if (markType === "NC") {
-            doc.setLineWidth(0.45);
-            doc.line(x0 + 0.75, y0 + 0.75, x0 + 2.65, y0 + 2.65);
-            doc.line(x0 + 2.65, y0 + 0.75, x0 + 0.75, y0 + 2.65);
-          } else if (markType === "NA") {
-            doc.setLineWidth(0.4);
-            doc.line(x0 + 0.7, y0 + s / 2, x0 + s - 0.7, y0 + s / 2);
+        const drawSummary = () => {
+          let c = 0, n = 0, a = 0;
+          Object.entries(sections).forEach(([sec, items]) => items.forEach((_, idx) => {
+            const v = answers[`${sec}__${idx}`] || "C";
+            if (v === "NC") n++; else if (v === "NA") a++; else c++;
+          }));
+          const pills = [
+            [`Conforme: ${c}`, OK, [222, 240, 229]],
+            [`Não conforme: ${n}`, NC, [248, 226, 226]],
+            [`N/A: ${a}`, NA, [232, 234, 236]]
+          ];
+          let x = margin;
+          doc.setFont("helvetica", "bold"); doc.setFontSize(8.5);
+          pills.forEach(([t, col, soft]) => {
+            const w = doc.getTextWidth(t) + 8;
+            fill(soft); draw(col); doc.setLineWidth(0.25);
+            doc.roundedRect(x, y, w, 6.5, 3.2, 3.2, "FD");
+            txt(col); doc.text(t, x + w / 2, y + 4.4, { align: "center" });
+            x += w + 3;
+          });
+          const status = n > 0 ? "COM PENDÊNCIAS" : "APROVADO";
+          const sc = n > 0 ? NC : OK;
+          const sw = doc.getTextWidth(status) + 10;
+          fill(sc); doc.roundedRect(pageW - margin - sw, y, sw, 6.5, 3.2, 3.2, "F");
+          txt(WHITE); doc.text(status, pageW - margin - sw / 2, y + 4.4, { align: "center" });
+          y += 10;
+        };
+
+        const colW = 12;
+        const colsX = { C: pageW - margin - colW * 3, NC: pageW - margin - colW * 2, NA: pageW - margin - colW };
+        const itemColW = contentW - colW * 3;
+        const rowH = 6.2;
+
+        const drawSecHeader = (title) => {
+          fill(DARK); doc.rect(margin, y, contentW, 7, "F");
+          fill(ACC); doc.rect(margin, y, 1.6, 7, "F");
+          doc.setFont("helvetica", "bold"); doc.setFontSize(8.6); txt(WHITE);
+          doc.text(title, margin + 4, y + 4.8);
+          doc.text("C", colsX.C + colW / 2, y + 4.8, { align: "center" });
+          doc.text("NC", colsX.NC + colW / 2, y + 4.8, { align: "center" });
+          doc.text("N/A", colsX.NA + colW / 2, y + 4.8, { align: "center" });
+          y += 7;
+        };
+
+        const drawMark = (cx, cy, k) => {
+          const s = 3.6, x0 = cx - s / 2, y0 = cy - s / 2;
+          const col = k === "C" ? OK : k === "NC" ? NC : k === "NA" ? NA : EMPTY;
+          doc.setLineWidth(0.3); draw(col);
+          if (!k) { doc.roundedRect(x0, y0, s, s, 0.6, 0.6, "S"); return; }
+          fill(col); doc.roundedRect(x0, y0, s, s, 0.6, 0.6, "FD");
+          draw(WHITE); doc.setLineWidth(0.5);
+          if (k === "C") {
+            doc.line(x0 + 0.8, y0 + 1.9, x0 + 1.5, y0 + 2.7);
+            doc.line(x0 + 1.5, y0 + 2.7, x0 + 2.8, y0 + 0.9);
+          } else if (k === "NC") {
+            doc.line(x0 + 0.9, y0 + 0.9, x0 + 2.7, y0 + 2.7);
+            doc.line(x0 + 2.7, y0 + 0.9, x0 + 0.9, y0 + 2.7);
+          } else {
+            doc.line(x0 + 0.8, y0 + s / 2, x0 + s - 0.8, y0 + s / 2);
           }
         };
 
-        drawHeaderAndMeta(true);
-
-        const colW = 11;
-        const colsX = {
-          C: pageW - margin - colW * 3,
-          NC: pageW - margin - colW * 2,
-          NA: pageW - margin - colW
-        };
-        const itemColW = contentW - colW * 3;
-        const itemRowH = 5.6;
+        drawHeader(true);
+        drawMeta();
+        if (!blank) drawSummary();
 
         Object.entries(sections).forEach(([secTitle, items]) => {
-          if (y + 13 > pageH - 14) {
-            doc.addPage();
-            y = 12;
-            drawHeaderAndMeta(false);
-          }
-
-          // Faixa da seção com cabeçalho C. / N.C / N.A
-          doc.setFillColor(232, 236, 240);
-          doc.setDrawColor(150, 158, 166);
-          doc.setLineWidth(0.3);
-          doc.rect(margin, y, itemColW, 6.2, "FD");
-          doc.rect(colsX.C, y, colW, 6.2, "FD");
-          doc.rect(colsX.NC, y, colW, 6.2, "FD");
-          doc.rect(colsX.NA, y, colW, 6.2, "FD");
-
-          doc.setFont("helvetica", "bold");
-          doc.setFontSize(8.2);
-          doc.setTextColor(30, 36, 41);
-          doc.text(secTitle, margin + 2, y + 4.2);
-          doc.text("C.", colsX.C + colW / 2, y + 4.2, { align: "center" });
-          doc.text("N.C", colsX.NC + colW / 2, y + 4.2, { align: "center" });
-          doc.text("N.A", colsX.NA + colW / 2, y + 4.2, { align: "center" });
-          y += 6.2;
-
+          if (y + 7 + rowH * 2 > bottom) newPage();
+          drawSecHeader(secTitle);
           items.forEach((label, idx) => {
-            if (y + itemRowH > pageH - 14) {
-              doc.addPage();
-              y = 12;
-              drawHeaderAndMeta(false);
-              doc.setFillColor(232, 236, 240);
-              doc.rect(margin, y, itemColW, 6.2, "FD");
-              doc.rect(colsX.C, y, colW, 6.2, "FD");
-              doc.rect(colsX.NC, y, colW, 6.2, "FD");
-              doc.rect(colsX.NA, y, colW, 6.2, "FD");
-              doc.setFont("helvetica", "bold");
-              doc.setFontSize(8.2);
-              doc.text(secTitle, margin + 2, y + 4.2);
-              doc.text("C.", colsX.C + colW / 2, y + 4.2, { align: "center" });
-              doc.text("N.C", colsX.NC + colW / 2, y + 4.2, { align: "center" });
-              doc.text("N.A", colsX.NA + colW / 2, y + 4.2, { align: "center" });
-              y += 6.2;
-            }
-
-            const key = `${secTitle}__${idx}`;
-            const selectedVal = answers[key] || "C";
-
-            doc.setDrawColor(185, 192, 198);
-            doc.setLineWidth(0.22);
-            doc.rect(margin, y, itemColW, itemRowH);
-            doc.rect(colsX.C, y, colW, itemRowH);
-            doc.rect(colsX.NC, y, colW, itemRowH);
-            doc.rect(colsX.NA, y, colW, itemRowH);
-
-            doc.setFont("helvetica", "normal");
-            doc.setFontSize(8.3);
-            doc.setTextColor(30, 36, 41);
-            const splitLabel = doc.splitTextToSize(label, itemColW - 4);
-            doc.text(splitLabel[0] || label, margin + 2, y + 3.9);
-
-            if (selectedVal === "C") drawMarkSymbol(colsX.C + colW / 2, y + itemRowH / 2, "C");
-            if (selectedVal === "NC") drawMarkSymbol(colsX.NC + colW / 2, y + itemRowH / 2, "NC");
-            if (selectedVal === "NA") drawMarkSymbol(colsX.NA + colW / 2, y + itemRowH / 2, "NA");
-
-            y += itemRowH;
+            if (y + rowH > bottom) { newPage(); drawSecHeader(secTitle + " (cont.)"); }
+            if (idx % 2 === 1) { fill(SOFT); doc.rect(margin, y, contentW, rowH, "F"); }
+            draw(LINE); doc.setLineWidth(0.2);
+            doc.line(margin, y + rowH, margin + contentW, y + rowH);
+            [margin, colsX.C, colsX.NC, colsX.NA, margin + contentW].forEach((x) => doc.line(x, y, x, y + rowH));
+            doc.setFont("helvetica", "normal"); doc.setFontSize(8.4); txt(INK);
+            doc.text(doc.splitTextToSize(label, itemColW - 4)[0] || label, margin + 2.5, y + 4.1);
+            const v = blank ? null : (answers[`${secTitle}__${idx}`] || "C");
+            ["C", "NC", "NA"].forEach((k) => drawMark(colsX[k] + colW / 2, y + rowH / 2, v === k ? k : null));
+            y += rowH;
           });
-
-          y += 3.5;
+          y += 4;
         });
 
-        // Bloco final de Observação e assinatura do executor (como na página 2 do modelo)
-        if (y + 38 > pageH - 12) {
-          doc.addPage();
-          y = 14;
+        // Observações e assinaturas
+        const obsH = 30;
+        if (y + 7 + obsH + 24 > bottom) newPage();
+        fill(DARK); doc.rect(margin, y, contentW, 7, "F");
+        fill(ACC); doc.rect(margin, y, 1.6, 7, "F");
+        doc.setFont("helvetica", "bold"); doc.setFontSize(8.6); txt(WHITE);
+        doc.text("OBSERVAÇÕES / PLANO DE AÇÃO", margin + 4, y + 4.8);
+        y += 7;
+        draw(LINE); doc.setLineWidth(0.25); doc.rect(margin, y, contentW, obsH);
+        const obsText = blank ? "" : String(rec.observacoes || "");
+        if (obsText) {
+          doc.setFont("helvetica", "normal"); doc.setFontSize(8.8); txt(INK);
+          doc.text(doc.splitTextToSize(obsText, contentW - 6).slice(0, 6), margin + 3, y + 5.5);
+        } else {
+          draw([230, 234, 238]);
+          for (let ly = y + 7; ly < y + obsH; ly += 6) doc.line(margin + 3, ly, margin + contentW - 3, ly);
+        }
+        y += obsH + 18;
+
+        const sigW = 78;
+        const sigs = [[margin, executor || "Executor", "Executor / Inspetor"], [pageW - margin - sigW, "", "Responsável / Encarregado"]];
+        sigs.forEach(([x, name, role]) => {
+          draw([130, 138, 146]); doc.setLineWidth(0.3); doc.line(x, y, x + sigW, y);
+          doc.setFont("helvetica", "bold"); doc.setFontSize(9); txt(INK);
+          if (name) doc.text(name, x + sigW / 2, y + 4.5, { align: "center" });
+          doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); txt(MUTE);
+          doc.text(role, x + sigW / 2, y + (name ? 8.5 : 4.5), { align: "center" });
+        });
+
+        // Rodapé com paginação
+        const total = doc.getNumberOfPages();
+        for (let i = 1; i <= total; i++) {
+          doc.setPage(i);
+          draw(LINE); doc.setLineWidth(0.2); doc.line(margin, pageH - 10, pageW - margin, pageH - 10);
+          doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); txt(MUTE);
+          doc.text("LCM Construção · Checklist de equipamentos" + (blank ? " · Modelo em branco" : ""), margin, pageH - 6);
+          doc.text(`Página ${i} de ${total}`, pageW - margin, pageH - 6, { align: "right" });
         }
 
-        doc.setDrawColor(150, 158, 166);
-        doc.setLineWidth(0.3);
-        doc.rect(margin, y, contentW, 24);
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(9.5);
-        doc.setTextColor(30, 36, 41);
-        doc.text("Observação:", margin + 3, y + 5.5);
-
-        if (rec.observacoes) {
-          doc.setFont("helvetica", "normal");
-          doc.setFontSize(8.8);
-          const obsLines = doc.splitTextToSize(String(rec.observacoes), contentW - 6);
-          doc.text(obsLines, margin + 3, y + 11);
-        }
-
-        y += 34;
-        doc.setDrawColor(130, 138, 146);
-        doc.setLineWidth(0.3);
-        doc.line(margin, y, margin + 78, y);
-        doc.setFont("helvetica", "normal");
-        doc.setFontSize(9);
-        doc.setTextColor(45, 52, 58);
-        doc.text(executor || "Executor", margin + 39, y + 4.8, { align: "center" });
-
-        const safeName = (equipCode || rec.tipo_nome || "checklist").replace(/[^a-zA-Z0-9_-]/g, "_");
-        doc.save(`Checklist_${safeName}_${rec.data_inspecao || "documento"}.pdf`);
-        showToast("PDF gerado com sucesso.");
+        const safeName = (equipCode || tipoNome || "checklist").replace(/[^a-zA-Z0-9_-]/g, "_");
+        doc.save(blank
+          ? `Checklist_Modelo_${tipoNome.replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`
+          : `Checklist_${safeName}_${rec.data_inspecao || "documento"}.pdf`);
+        showToast(blank ? "Modelo em branco gerado." : "PDF gerado com sucesso.");
       } catch (err) {
         showToast("Erro ao gerar PDF: " + (err.message || err), true);
       }
@@ -2036,6 +2044,9 @@
     });
 
     $("btnSaveChecklist").addEventListener("click", saveChecklist);
+    $("btnPdfBlank").addEventListener("click", () => {
+      generatePdfFromRecord({ tipo_id: state.selectedType.id, tipo_nome: state.selectedType.name }, { blank: true });
+    });
     $("btnPdfDraft").addEventListener("click", () => {
       generatePdfFromRecord(collectCurrentChecklistPayload());
     });
@@ -2081,33 +2092,87 @@
     function mostrarBotaoAdmin() {
       $("btnUsers").hidden = sessionStorage.getItem("lcm_admin") !== "1";
     }
+    let usrEditId = null;
+    function usrMsg(t, err = false) { $("usrMsg").textContent = t; $("usrMsg").className = "usr-msg" + (err ? " err" : ""); }
+    function usrResetForm() {
+      usrEditId = null;
+      $("usrForm").reset();
+      $("usrFormTitle").textContent = "Novo usuário";
+      $("usrSubmit").textContent = "Criar usuário";
+      $("usrPass").required = true;
+      $("usrPass").placeholder = "Mínimo 6 caracteres";
+      $("usrCancel").hidden = true;
+      document.querySelectorAll(".usr-item.editing").forEach((el) => el.classList.remove("editing"));
+    }
+    function usrStartEdit(u, li) {
+      usrEditId = u.id;
+      $("usrName").value = u.usuario;
+      $("usrPass").value = "";
+      $("usrPass").required = false;
+      $("usrPass").placeholder = "Deixe em branco para manter a senha";
+      $("usrAdm").checked = !!u.admin;
+      $("usrFormTitle").textContent = "Editando: " + u.usuario;
+      $("usrSubmit").textContent = "Salvar alterações";
+      $("usrCancel").hidden = false;
+      document.querySelectorAll(".usr-item.editing").forEach((el) => el.classList.remove("editing"));
+      li.classList.add("editing");
+      $("usrName").focus();
+    }
     async function listarUsuarios() {
       const { data, error } = await sb.rpc("lcm_listar_usuarios");
-      if (error) { $("usrMsg").textContent = error.message; return; }
-      $("usrList").replaceChildren(...data.map((u) => {
-        const li = document.createElement("li");
-        li.textContent = u.usuario + (u.admin ? " (admin) " : " ");
+      if (error) { usrMsg(error.message, true); return; }
+      $("usrList").replaceChildren(...(data || []).map((u) => {
+        const li = document.createElement("div");
+        li.className = "usr-item" + (u.id === usrEditId ? " editing" : "");
+        const av = document.createElement("span");
+        av.className = "usr-avatar";
+        av.textContent = (u.usuario || "?").charAt(0);
+        const nm = document.createElement("span");
+        nm.className = "usr-name";
+        nm.textContent = u.usuario;
+        if (u.admin) {
+          const r = document.createElement("span");
+          r.className = "usr-role";
+          r.textContent = "admin";
+          nm.append(r);
+        }
+        const ed = document.createElement("button");
+        ed.type = "button";
+        ed.className = "btn sec sm";
+        ed.textContent = "Editar";
+        ed.onclick = () => usrStartEdit(u, li);
         const del = document.createElement("button");
         del.type = "button";
+        del.className = "btn danger sm";
         del.textContent = "Excluir";
         let confirmado = false;
         del.onclick = async () => {
-          if (!confirmado) { confirmado = true; del.textContent = "Confirmar exclusão"; return; }
+          if (!confirmado) { confirmado = true; del.textContent = "Confirmar?"; return; }
           const r = await sb.rpc("lcm_excluir_usuario", { p_id: u.id });
-          $("usrMsg").textContent = r.error ? r.error.message : "Usuário excluído.";
+          usrMsg(r.error ? r.error.message : "Usuário excluído.", !!r.error);
+          if (u.id === usrEditId) usrResetForm();
           listarUsuarios();
         };
-        li.append(del);
+        li.append(av, nm, ed, del);
         return li;
       }));
     }
-    $("btnUsers").addEventListener("click", () => { $("usrMsg").textContent = ""; $("usrDlg").showModal(); listarUsuarios(); });
+    $("btnUsers").addEventListener("click", () => { usrMsg(""); usrResetForm(); $("usrDlg").showModal(); listarUsuarios(); });
     $("usrClose").addEventListener("click", () => $("usrDlg").close());
+    $("usrCancel").addEventListener("click", usrResetForm);
     $("usrForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const { error } = await sb.rpc("lcm_criar_usuario", { p_usuario: $("usrName").value, p_senha: $("usrPass").value.trim(), p_admin: $("usrAdm").checked });
-      $("usrMsg").textContent = error ? error.message : "Usuário criado.";
-      if (!error) { e.target.reset(); listarUsuarios(); }
+      const senha = $("usrPass").value.trim();
+      let error;
+      if (usrEditId) {
+        if (senha && senha.length < 6) { usrMsg("A senha precisa ter no mínimo 6 caracteres.", true); return; }
+        ({ error } = await sb.rpc("lcm_editar_usuario", { p_id: usrEditId, p_usuario: $("usrName").value.trim(), p_senha: senha || null, p_admin: $("usrAdm").checked }));
+        usrMsg(error ? error.message : "Usuário atualizado.", !!error);
+      } else {
+        ({ error } = await sb.rpc("lcm_criar_usuario", { p_usuario: $("usrName").value, p_senha: senha, p_admin: $("usrAdm").checked }));
+        usrMsg(error ? error.message : "Usuário criado.", !!error);
+      }
+      if (!error) { usrResetForm(); listarUsuarios(); }
     });
 
     $("out").addEventListener("click", async () => {
