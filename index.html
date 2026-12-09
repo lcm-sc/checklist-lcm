@@ -889,6 +889,7 @@
           <span class="pill ok" id="sumC">Conforme: 0</span>
           <span class="pill nc" id="sumNC">Não conforme: 0</span>
           <span class="pill na" id="sumNA">N/A: 0</span>
+          <span class="pill" id="sumPend" style="background:#fff8e7;color:#8a6410;border-color:#e6b84c" hidden>Não preenchidos: 0</span>
           <button class="btn sec sm" type="button" id="markAllC" style="margin-left:auto">
             Marcar todos Conforme
           </button>
@@ -1001,6 +1002,18 @@
     <p id="usrMsg" class="usr-msg" role="status"></p>
     <div id="usrList" class="usr-list"></div>
   </dialog>
+
+  <div class="modal-backdrop" id="pendModal" role="dialog" aria-modal="true" aria-labelledby="pendTitle">
+    <div class="modal-box">
+      <h3 id="pendTitle" style="margin:0 0 8px;font-family:'Barlow Condensed',sans-serif;font-size:22px;color:var(--ink)">Itens não preenchidos</h3>
+      <p id="pendIntro" style="margin:0 0 8px;font-size:13px;color:var(--mute)"></p>
+      <ul id="pendList" style="margin:0 0 0 18px;padding:0;font-size:13px;color:var(--nc);max-height:45vh;overflow-y:auto"></ul>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;flex-wrap:wrap">
+        <button class="btn sec sm" type="button" id="pendBack">Voltar e preencher</button>
+        <button class="btn sm" type="button" id="pendGo">Continuar mesmo assim</button>
+      </div>
+    </div>
+  </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -1222,7 +1235,7 @@
       Object.entries(secs).forEach(([secName, list]) => {
         list.forEach((item, idx) => {
           const key = `${secName}__${idx}`;
-          next[key] = state.answers[key] || "C";
+          next[key] = state.answers[key] || "";
         });
       });
       state.answers = next;
@@ -1405,12 +1418,15 @@
     }
 
     function updateSummary() {
-      let c = 0, nc = 0, na = 0;
+      let c = 0, nc = 0, na = 0, pend = 0;
       Object.values(state.answers).forEach((val) => {
         if (val === "NC") nc++;
         else if (val === "NA") na++;
-        else c++;
+        else if (val === "C") c++;
+        else pend++;
       });
+      $("sumPend").textContent = `Não preenchidos: ${pend}`;
+      $("sumPend").hidden = pend === 0;
       $("sumC").textContent = `Conforme: ${c}`;
       $("sumNC").textContent = `Não conforme: ${nc}`;
       $("sumNA").textContent = `N/A: ${na}`;
@@ -1424,7 +1440,7 @@
           <div class="sec-title">${escapeHtml(secName)}</div>
           ${list.map((label, idx) => {
             const key = `${secName}__${idx}`;
-            const cur = state.answers[key] || "C";
+            const cur = state.answers[key] || "";
             return `
               <div class="chk-row">
                 <div class="chk-label">${escapeHtml(label)}</div>
@@ -1669,16 +1685,17 @@
         };
 
         const drawSummary = () => {
-          let c = 0, n = 0, a = 0;
+          let c = 0, n = 0, a = 0, p = 0;
           Object.entries(sections).forEach(([sec, items]) => items.forEach((_, idx) => {
-            const v = answers[`${sec}__${idx}`] || "C";
-            if (v === "NC") n++; else if (v === "NA") a++; else c++;
+            const v = answers[`${sec}__${idx}`];
+            if (v === "NC") n++; else if (v === "NA") a++; else if (v === "C") c++; else p++;
           }));
           const pills = [
             [`Conforme: ${c}`, OK, [222, 240, 229]],
             [`Não conforme: ${n}`, NC, [248, 226, 226]],
             [`N/A: ${a}`, NA, [232, 234, 236]]
           ];
+          if (p > 0) pills.push([`Não preenchidos: ${p}`, [138, 100, 16], [255, 248, 231]]);
           let x = margin;
           doc.setFont("helvetica", "bold"); doc.setFontSize(8.5);
           pills.forEach(([t, col, soft]) => {
@@ -1688,8 +1705,8 @@
             txt(col); doc.text(t, x + w / 2, y + 4.4, { align: "center" });
             x += w + 3;
           });
-          const status = n > 0 ? "COM PENDÊNCIAS" : "APROVADO";
-          const sc = n > 0 ? NC : OK;
+          const status = n > 0 ? "COM PENDÊNCIAS" : p > 0 ? "INCOMPLETO" : "APROVADO";
+          const sc = n > 0 ? NC : p > 0 ? [138, 100, 16] : OK;
           const sw = doc.getTextWidth(status) + 10;
           fill(sc); doc.roundedRect(pageW - margin - sw, y, sw, 6.5, 3.2, 3.2, "F");
           txt(WHITE); doc.text(status, pageW - margin - sw / 2, y + 4.4, { align: "center" });
@@ -1745,7 +1762,7 @@
             [margin, colsX.C, colsX.NC, colsX.NA, margin + contentW].forEach((x) => doc.line(x, y, x, y + rowH));
             doc.setFont("helvetica", "normal"); doc.setFontSize(8.4); txt(INK);
             doc.text(doc.splitTextToSize(label, itemColW - 4)[0] || label, margin + 2.5, y + 4.1);
-            const v = blank ? null : (answers[`${secTitle}__${idx}`] || "C");
+            const v = blank ? null : (answers[`${secTitle}__${idx}`] || null);
             ["C", "NC", "NA"].forEach((k) => drawMark(colsX[k] + colW / 2, y + rowH / 2, v === k ? k : null));
             y += rowH;
           });
@@ -1892,7 +1909,7 @@
       Object.values(state.answers).forEach((v) => {
         if (v === "NC") ncCount++;
         else if (v === "NA") naCount++;
-        else cCount++;
+        else if (v === "C") cCount++;
       });
 
       return {
@@ -2043,11 +2060,35 @@
       showToast("Todos os itens marcados como Conforme.");
     });
 
-    $("btnSaveChecklist").addEventListener("click", saveChecklist);
+    function getPendingItems() {
+      const out = [];
+      Object.entries(getSectionsForType(state.selectedType)).forEach(([sec, list]) => {
+        list.forEach((label, idx) => { if (!state.answers[`${sec}__${idx}`]) out.push(label); });
+      });
+      return out;
+    }
+
+    function confirmPending(acao) {
+      const pend = getPendingItems();
+      if (!pend.length) return Promise.resolve(true);
+      $("pendIntro").textContent = `${pend.length} ${pend.length === 1 ? "item não foi preenchido" : "itens não foram preenchidos"}. Tem certeza que deseja ${acao} assim?`;
+      $("pendList").replaceChildren(...pend.map((t) => { const li = document.createElement("li"); li.textContent = t; return li; }));
+      $("pendModal").classList.add("open");
+      return new Promise((resolve) => {
+        const close = (ok) => { $("pendModal").classList.remove("open"); $("pendGo").onclick = $("pendBack").onclick = null; resolve(ok); };
+        $("pendGo").onclick = () => close(true);
+        $("pendBack").onclick = () => close(false);
+      });
+    }
+
+    $("btnSaveChecklist").addEventListener("click", async () => {
+      if (await confirmPending("salvar o checklist")) saveChecklist();
+    });
     $("btnPdfBlank").addEventListener("click", () => {
       generatePdfFromRecord({ tipo_id: state.selectedType.id, tipo_nome: state.selectedType.name }, { blank: true });
     });
-    $("btnPdfDraft").addEventListener("click", () => {
+    $("btnPdfDraft").addEventListener("click", async () => {
+      if (!(await confirmPending("gerar o PDF"))) return;
       generatePdfFromRecord(collectCurrentChecklistPayload());
     });
 
