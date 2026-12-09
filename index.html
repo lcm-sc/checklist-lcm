@@ -711,6 +711,13 @@
     }
     #schemaBanner { display: none !important; }
 
+    /* Fotos do checklist */
+    .foto-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 10px; }
+    .foto-item { border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); overflow: hidden; position: relative; }
+    .foto-item img { width: 100%; height: 120px; object-fit: cover; display: block; background: #dfe5ea; }
+    .foto-item input { border: 0; border-top: 1px solid var(--line); border-radius: 0; font-size: 12px; padding: 7px 9px; }
+    .foto-del { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; border-radius: 999px; border: 0; background: rgba(201,52,52,0.92); color: #fff; font-weight: 700; cursor: pointer; }
+
     /* Gestão de usuários */
     .usr-dlg { width: min(460px, 94vw); border: 1px solid var(--line); border-radius: var(--radius); padding: 0; box-shadow: 0 18px 40px rgba(0,0,0,0.28); }
     .usr-dlg::backdrop { background: rgba(18, 23, 28, 0.58); }
@@ -902,6 +909,14 @@
           <textarea id="obs" placeholder="Registre pendências, vazamentos, ajustes ou recomendações..."></textarea>
         </label>
 
+        <div style="margin-top:14px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <span style="font-size:12px;font-weight:600;color:var(--mute)">Fotos (<span id="fotoCnt">0</span>/10)</span>
+            <label class="btn sec sm" style="cursor:pointer">Adicionar fotos<input id="fotoInput" type="file" accept="image/*" multiple hidden /></label>
+          </div>
+          <div id="fotoGrid" class="foto-grid"></div>
+        </div>
+
         <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;margin-top:16px">
           <button class="btn sec" type="button" id="btnPdfBlank">Modelo em branco (PDF)</button>
           <button class="btn sec" type="button" id="btnPdfDraft">Gerar PDF</button>
@@ -1089,6 +1104,7 @@
       selectedType: EQUIPMENT_TYPES[0],
       previewType: null,
       answers: {},
+      fotos: [],
       equipments: [],
       checklists: []
     };
@@ -1769,6 +1785,35 @@
           y += 4;
         });
 
+        // Registro fotográfico
+        const fotos = blank ? [] : (Array.isArray(rec.fotos) ? rec.fotos : []);
+        if (fotos.length) {
+          const imgs = await Promise.all(fotos.map((f) => loadLogoImageElement(f.data)));
+          const gap = 4, cw = (contentW - gap) / 2, ih = 62, ch = ih + 8;
+          if (y + 10 + ch > bottom) newPage();
+          fill(DARK); doc.rect(margin, y, contentW, 7, "F");
+          fill(ACC); doc.rect(margin, y, 1.6, 7, "F");
+          doc.setFont("helvetica", "bold"); doc.setFontSize(8.6); txt(WHITE);
+          doc.text("REGISTRO FOTOGRÁFICO", margin + 4, y + 4.8);
+          y += 10;
+          fotos.forEach((f, i) => {
+            const col = i % 2;
+            if (col === 0 && i > 0) y += ch + gap;
+            if (col === 0 && y + ch > bottom) newPage();
+            const x = margin + col * (cw + gap);
+            draw(LINE); doc.setLineWidth(0.25); fill(SOFT); doc.rect(x, y, cw, ch, "FD");
+            const im = imgs[i];
+            if (im) {
+              const k = Math.min((cw - 4) / im.width, (ih - 4) / im.height);
+              const w = im.width * k, h = im.height * k;
+              try { doc.addImage(im, "JPEG", x + (cw - w) / 2, y + 2 + (ih - 4 - h) / 2, w, h, undefined, "FAST"); } catch (e) {}
+            }
+            doc.setFont("helvetica", "normal"); doc.setFontSize(8); txt(INK);
+            doc.text(doc.splitTextToSize(`Foto ${i + 1}${f.legenda ? " - " + f.legenda : ""}`, cw - 4)[0], x + 2, y + ih + 4.8);
+          });
+          y += ch + 6;
+        }
+
         // Observações e assinaturas
         const obsH = 30;
         if (y + 7 + obsH + 24 > bottom) newPage();
@@ -1873,7 +1918,7 @@
         if (isMissingTableError(error)) {
           setMissingSchemaBanner(true, "schema");
           openSqlModal("schema");
-          showToast("Tabela public.equipamentos não encontrada no Supabase.", true);
+          showToast("Supabase (equipamentos): " + error.message, true);
           return;
         }
         if (isPermissionError(error)) {
@@ -1927,6 +1972,7 @@
         proprietario: ($("proprietarioEq").value || "").trim(),
         observacoes: ($("obs").value || "").trim(),
         respostas: { ...state.answers },
+        fotos: state.fotos.map((f) => ({ data: f.data, legenda: f.legenda || "" })),
         c_count: cCount,
         nc_count: ncCount,
         na_count: naCount
@@ -1944,7 +1990,7 @@
         if (isMissingTableError(error)) {
           setMissingSchemaBanner(true, "schema");
           openSqlModal("schema");
-          showToast("Tabela public.checklists não encontrada no Supabase.", true);
+          showToast("Supabase (checklists): " + error.message, true);
           return;
         }
         if (isPermissionError(error)) {
@@ -2058,6 +2104,60 @@
       });
       renderChecklistItems();
       showToast("Todos os itens marcados como Conforme.");
+    });
+
+    // Fotos do checklist
+    const MAX_FOTOS = 10;
+    function compressImage(file) {
+      return new Promise((resolve) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          const k = Math.min(1, 1280 / Math.max(img.width, img.height));
+          const c = document.createElement("canvas");
+          c.width = Math.round(img.width * k);
+          c.height = Math.round(img.height * k);
+          c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+          URL.revokeObjectURL(url);
+          resolve(c.toDataURL("image/jpeg", 0.72));
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); resolve(null); };
+        img.src = url;
+      });
+    }
+    function renderFotos() {
+      $("fotoCnt").textContent = String(state.fotos.length);
+      $("fotoGrid").replaceChildren(...state.fotos.map((f, i) => {
+        const box = document.createElement("div");
+        box.className = "foto-item";
+        const img = document.createElement("img");
+        img.src = f.data;
+        img.alt = "Foto " + (i + 1);
+        const leg = document.createElement("input");
+        leg.type = "text";
+        leg.placeholder = "Legenda (opcional)";
+        leg.value = f.legenda || "";
+        leg.addEventListener("input", () => { f.legenda = leg.value; });
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "foto-del";
+        del.title = "Remover foto";
+        del.textContent = "×";
+        del.onclick = () => { state.fotos.splice(i, 1); renderFotos(); };
+        box.append(img, leg, del);
+        return box;
+      }));
+    }
+    $("fotoInput").addEventListener("change", async (e) => {
+      const files = [...e.target.files];
+      e.target.value = "";
+      const livres = MAX_FOTOS - state.fotos.length;
+      if (files.length > livres) showToast(`Limite de ${MAX_FOTOS} fotos por checklist.`, true);
+      for (const file of files.slice(0, Math.max(0, livres))) {
+        const data = await compressImage(file);
+        if (data) state.fotos.push({ data, legenda: "" });
+      }
+      renderFotos();
     });
 
     function getPendingItems() {
